@@ -8,6 +8,7 @@ An unofficial browser port of [SmartTube](https://github.com/yuliskov/SmartTube)
 |---|---|
 | TV interface with D-pad navigation | Spatial arrow-key navigation, remote back/media keys (webOS, Tizen, Fire TV), gamepads, long-press OK for item menus |
 | Home rows (Subscriptions, Recommended, Trending, Music, Gaming, News, Live, Shorts…) | Same, choose which rows appear |
+| Shorts | Vertical full-screen feed like YouTube Shorts: snap-scroll with the wheel, swipes, ↑/↓ / D-pad or on-screen arrows; looping playback, like/dislike counts, comments, share, subscribe |
 | Search | Suggestions, search history, voice search, filters (type, sort, date, duration) |
 | Channels | Videos, Shorts, Live, Playlists, Popular, in-channel search, About |
 | Subscriptions without a Google account | Stored locally; import from Google account, Google Takeout, NewPipe/FreeTube or OPML |
@@ -58,6 +59,7 @@ python3 -m http.server 8080
 | Enter / OK | Select; play/pause |
 | Hold Enter / Menu | Options for the focused item |
 | Esc / Back | Back; hide player controls |
+| ↑ / ↓ in Shorts | Previous / next short (Space plays/pauses, M mutes) |
 | Space, K · J, L | Play/pause · ±10 s |
 | Shift+N / Shift+P | Next / previous video |
 | < > | Speed |

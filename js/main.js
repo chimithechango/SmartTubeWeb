@@ -17,7 +17,7 @@ const NAV = [
   { route: '#/browse/gaming', label: 'Gaming', icon: 'gaming', match: /^\/browse\/gaming/ },
   { route: '#/browse/news', label: 'News', icon: 'news', match: /^\/browse\/news/ },
   { route: '#/browse/live', label: 'Live', icon: 'live', match: /^\/browse\/live/ },
-  { route: '#/browse/shorts', label: 'Shorts', icon: 'shorts', match: /^\/browse\/shorts/, hide: () => getSettings().ui.hideShorts },
+  { route: '#/shorts', label: 'Shorts', icon: 'shorts', match: /^\/(?:browse\/)?shorts/, hide: () => getSettings().ui.hideShorts },
   { route: '#/browse/sports', label: 'Sports', icon: 'sports', match: /^\/browse\/sports/ },
   { route: '#/library', label: 'Library', icon: 'library', match: /^\/library|^\/playlist\/local/ },
   { route: '#/history', label: 'History', icon: 'history', match: /^\/history/ },
@@ -36,6 +36,7 @@ const NAV = [
 })();
 
 defineRoute(/^\/?$|^\/home$/, () => import('./views/home.js'));
+defineRoute(/^\/(?:browse\/)?shorts$/, () => import('./views/shorts.js'));
 defineRoute(/^\/browse\/(\w+)$/, () => import('./views/browse.js'));
 defineRoute(/^\/subscriptions$/, () => import('./views/subscriptions.js'), { cache: false });
 defineRoute(/^\/(channels)$/, () => import('./views/subscriptions.js'), { cache: false });

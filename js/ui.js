@@ -5,7 +5,7 @@ import { icon } from './icons.js';
 import { focusEl, focusFirst, pushKeyHandler } from './nav.js';
 import { go } from './router.js';
 import { getSettings, progressOf, subs, playlists, history, blocked, saved, WATCH_LATER } from './store.js';
-import { filterItems, isShort } from './api/index.js';
+import { api, filterItems, isShort } from './api/index.js';
 import { dearrow } from './api/extras.js';
 
 const itemOf = new WeakMap();
@@ -36,6 +36,14 @@ export function openItem(item, ctx = {}) {
   else if (item.type === 'playlist') go(item.local ? `#/playlist/local/${item.id}` : `#/playlist/${encodeURIComponent(item.id)}`);
 }
 
+/** Open a video in the Shorts player, continuing through the list it came from. */
+export function openShort(item, ctx = {}) {
+  if (item.type !== 'video') return openItem(item, ctx);
+  const list = ctx.list?.length ? ctx.list : [item];
+  setQueue(list, list.indexOf(item), ctx.listTitle || 'Shorts');
+  go(`#/shorts?v=${encodeURIComponent(item.id)}`);
+}
+
 // ---------- Cards ----------
 export function card(item, ctx = {}) {
   let node;
@@ -64,7 +72,7 @@ export function card(item, ctx = {}) {
     applyDeArrow(node, item);
   }
   itemOf.set(node, item);
-  node.addEventListener('click', () => (ctx.onOpen ? ctx.onOpen(item) : openItem(item, ctx)));
+  node.addEventListener('click', () => (ctx.onOpen ? ctx.onOpen(item, ctx) : openItem(item, ctx)));
   const menu = (e) => {
     e.preventDefault();
     itemMenu(item, ctx);
@@ -390,6 +398,63 @@ export function showPanel(title, bodyNode, { wide = false } = {}) {
   const o = overlay(panel);
   requestAnimationFrame(() => focusFirst(panel));
   return { panel, close: o.close };
+}
+
+/** Comments for a video in a side panel, with sort and paging. */
+export function openComments(videoId) {
+  let sort = 'relevance';
+  let next;
+  const body = el(`<div class="comments"><div class="c-tools"><button class="chip focusable" data-sort></button></div><div class="c-list"></div><button class="btn ghost focusable c-more" hidden>Load more comments</button></div>`);
+  const list = body.querySelector('.c-list');
+  const more = body.querySelector('.c-more');
+  const sortBtn = body.querySelector('[data-sort]');
+  const paintSort = () => (sortBtn.textContent = `Sort: ${sort === 'relevance' ? 'Top' : 'Newest'}`);
+  const comment = (c, reply) =>
+    `<div class="comment focusable${reply ? ' reply' : ''}" tabindex="0"><div class="c-av">${c.authorThumb ? `<img alt="" loading="lazy" src="${esc(c.authorThumb)}">` : ''}</div>
+     <div><p class="c-head"><b>${esc(c.author)}</b> · ${esc(timeAgo(c.published))}${c.likes ? ` · ${icon('like')} ${fmtCount(c.likes)}` : ''}</p><p class="c-text">${esc(c.text)}</p>
+     ${c.replyCount && !reply ? `<p class="sub">${c.replyCount} replies</p>` : ''}</div></div>`;
+  async function load(reset) {
+    if (reset) {
+      next = undefined;
+      list.innerHTML = '<div class="spinner"></div>';
+    }
+    more.hidden = true;
+    try {
+      const res = await api().comments(videoId, sort, next);
+      if (reset) list.innerHTML = '';
+      if (reset && !res.items.length) list.innerHTML = '<p class="sub">No comments, or comments are turned off.</p>';
+      for (const c of res.items) {
+        list.insertAdjacentHTML('beforeend', comment(c));
+        for (const r of c.replies || []) list.insertAdjacentHTML('beforeend', comment(r, true));
+      }
+      next = res.next;
+      more.hidden = !next;
+    } catch (e) {
+      list.innerHTML = `<p class="sub">${esc(e.message)}</p>`;
+    }
+  }
+  sortBtn.addEventListener('click', () => {
+    sort = sort === 'relevance' ? 'new' : 'relevance';
+    paintSort();
+    load(true);
+  });
+  more.addEventListener('click', () => load(false));
+  paintSort();
+  const panel = showPanel('Comments', body, { wide: true });
+  load(true);
+  return panel;
+}
+
+// "Like" is local: it adds to a "Liked videos" playlist.
+const likedList = () => playlists.all().find((p) => p.name === 'Liked videos');
+export function isLikedVideo(id) {
+  return !!likedList()?.videos.some((v) => v.id === id);
+}
+export function toggleLikedVideo(video) {
+  const p = likedList() || playlists.create('Liked videos');
+  const on = playlists.toggle(p.id, video);
+  toast(on ? 'Added to Liked videos' : 'Removed from Liked videos');
+  return on;
 }
 
 // ---------- Item actions (long-press menu) ----------

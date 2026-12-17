@@ -4,7 +4,7 @@
 import { el, esc, fmtTime, fmtCount, fmtViews, timeAgo, parseChapters, linkify, clamp } from '../util.js';
 import { api, filterItems } from '../api/index.js';
 import { sponsorSegments, dislikes } from '../api/extras.js';
-import { row, staticRow, showMenu, showPanel, toast, takeQueue, setQueue, openItem, addToPlaylistMenu, shareItem } from '../ui.js';
+import { row, staticRow, showMenu, showPanel, toast, takeQueue, setQueue, openItem, addToPlaylistMenu, shareItem, openComments, isLikedVideo, toggleLikedVideo } from '../ui.js';
 import { go, back } from '../router.js';
 import { icon } from '../icons.js';
 import { pushKeyHandler, focusEl, activeScope, isTextInput } from '../nav.js';
@@ -180,7 +180,7 @@ export default async function watchView({ root, query }) {
     later: { ic: 'later', label: 'Watch later', on: () => playlists.has(WATCH_LATER, id), run: () => (toast(playlists.toggle(WATCH_LATER, video) ? 'Added to Watch later' : 'Removed from Watch later'), paintButtons()) },
     info: { ic: 'info', label: 'Description', run: () => descriptionPanel() },
     chapters: { ic: 'chapters', label: 'Chapters', show: () => chapters.length > 0, run: () => chaptersMenu() },
-    comments: { ic: 'comments', label: 'Comments', show: () => !video.isLive && hasBackend(), run: () => commentsPanel() },
+    comments: { ic: 'comments', label: 'Comments', show: () => !video.isLive && hasBackend(), run: () => openComments(id) },
     chat: { ic: 'chat', label: 'Live chat', show: () => !!video.liveChatId, run: () => chatPanel() },
     sponsor: { ic: 'shield', label: 'SponsorBlock', on: () => s.sponsorblock.enabled && segments.length > 0, run: () => sponsorMenu() },
     sleep: { ic: 'timer', label: 'Sleep timer', on: () => !!sleepUntil || sleepAtEnd, run: () => sleepMenu() },
@@ -298,16 +298,11 @@ export default async function watchView({ root, query }) {
     paintButtons();
   }
 
-  function likedList() {
-    return playlists.all().find((p) => p.name === 'Liked videos');
-  }
   function isLiked() {
-    return !!likedList()?.videos.some((v) => v.id === id);
+    return isLikedVideo(id);
   }
   function toggleLike() {
-    let p = likedList();
-    if (!p) p = playlists.create('Liked videos');
-    toast(playlists.toggle(p.id, video) ? 'Added to Liked videos' : 'Removed from Liked videos');
+    toggleLikedVideo(video);
     paintButtons();
   }
 
@@ -466,49 +461,6 @@ export default async function watchView({ root, query }) {
     body.classList.add('focusable');
     body.tabIndex = 0;
     showPanel('Video statistics', body);
-  }
-
-  function commentsPanel() {
-    let sort = 'relevance';
-    let next;
-    const body = el(`<div class="comments"><div class="c-tools"><button class="chip focusable" data-sort></button></div><div class="c-list"></div><button class="btn ghost focusable c-more" hidden>Load more comments</button></div>`);
-    const list = body.querySelector('.c-list');
-    const more = body.querySelector('.c-more');
-    const sortBtn = body.querySelector('[data-sort]');
-    const paintSort = () => (sortBtn.textContent = `Sort: ${sort === 'relevance' ? 'Top' : 'Newest'}`);
-    const comment = (c, reply) =>
-      `<div class="comment focusable${reply ? ' reply' : ''}" tabindex="0"><div class="c-av">${c.authorThumb ? `<img alt="" loading="lazy" src="${esc(c.authorThumb)}">` : ''}</div>
-       <div><p class="c-head"><b>${esc(c.author)}</b> · ${esc(timeAgo(c.published))}${c.likes ? ` · ${icon('like')} ${fmtCount(c.likes)}` : ''}</p><p class="c-text">${esc(c.text)}</p>
-       ${c.replyCount && !reply ? `<p class="sub">${c.replyCount} replies</p>` : ''}</div></div>`;
-    async function load(reset) {
-      if (reset) {
-        next = undefined;
-        list.innerHTML = '<div class="spinner"></div>';
-      }
-      more.hidden = true;
-      try {
-        const res = await api().comments(id, sort, next);
-        if (reset) list.innerHTML = '';
-        if (reset && !res.items.length) list.innerHTML = '<p class="sub">No comments, or comments are turned off.</p>';
-        for (const c of res.items) {
-          list.insertAdjacentHTML('beforeend', comment(c));
-          for (const r of c.replies || []) list.insertAdjacentHTML('beforeend', comment(r, true));
-        }
-        next = res.next;
-        more.hidden = !next;
-      } catch (e) {
-        list.innerHTML = `<p class="sub">${esc(e.message)}</p>`;
-      }
-    }
-    sortBtn.addEventListener('click', () => {
-      sort = sort === 'relevance' ? 'new' : 'relevance';
-      paintSort();
-      load(true);
-    });
-    more.addEventListener('click', () => load(false));
-    paintSort();
-    showPanel('Comments', body, { wide: true });
-    load(true);
   }
 
   function chatPanel() {

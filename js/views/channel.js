@@ -2,7 +2,7 @@
 
 import { el, esc, fmtCount, linkify } from '../util.js';
 import { api } from '../api/index.js';
-import { grid, emptyState, toast, showPrompt, shareItem } from '../ui.js';
+import { grid, emptyState, toast, showPrompt, shareItem, openShort } from '../ui.js';
 import { subs, blocked, hasBackend } from '../store.js';
 import { go } from '../router.js';
 import { icon } from '../icons.js';
@@ -86,7 +86,7 @@ export default async function channelView({ root, params, query }) {
     g = grid({
       load: (next) => api().channelTab(target, tab, next),
       layout: tab === 'playlists' ? 'playlists' : undefined,
-      ctx: { hideChannel: true },
+      ctx: { hideChannel: true, ...(tab === 'shorts' ? { onOpen: openShort, listTitle: `${ch.title} · Shorts` } : {}) },
       filter: tab !== 'shorts',
       empty: { title: `No ${TABS[tab].toLowerCase()} here`, icon: 'channels' },
     });

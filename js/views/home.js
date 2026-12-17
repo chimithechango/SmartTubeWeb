@@ -2,7 +2,7 @@
 
 import { el, esc } from '../util.js';
 import { api } from '../api/index.js';
-import { row, staticRow, emptyState } from '../ui.js';
+import { row, staticRow, emptyState, openShort } from '../ui.js';
 import { go } from '../router.js';
 import { getSettings, hasBackend, history, playlists, saved, subs, HOME_SECTIONS, WATCH_LATER } from '../store.js';
 import { icon } from '../icons.js';
@@ -86,7 +86,7 @@ function sectionRow(key) {
     }
     case 'shorts':
       if (!online || ui.hideShorts) return null;
-      return row({ title: 'Shorts', load: browseLoader('shorts'), filter: false, more: () => go('#/browse/shorts') });
+      return row({ title: 'Shorts', load: browseLoader('shorts'), filter: false, ctx: { onOpen: openShort, listTitle: 'Shorts' }, more: () => go('#/shorts') });
     default:
       if (!online || !BROWSE[key]) return null;
       return row({ title: BROWSE[key].title, load: browseLoader(key), more: () => go(`#/browse/${key}`) });
