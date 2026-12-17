@@ -1705,7 +1705,7 @@ body.settings-open #clock {
 .shorts-list {
   display: contents;
 }
-/* The one player for the feed sits behind the slides, lined up with the short on screen. */
+/* The one player for the feed sits inside it, behind the slides, under the frame of its short. */
 .shorts-stage {
   position: absolute;
   z-index: 0;
@@ -1713,9 +1713,8 @@ body.settings-open #clock {
   border-radius: var(--radius);
   background: #000;
 }
-.shorts-stage[hidden],
-.shorts-view.scrolling .shorts-stage {
-  visibility: hidden;
+.shorts-stage[hidden] {
+  display: none;
 }
 .shorts-stage-host,
 .shorts-stage-host > *,
@@ -1730,20 +1729,15 @@ body.settings-open #clock {
 .shorts-stage-host video {
   object-fit: cover;
 }
-.shorts-feed {
-  z-index: 1;
-}
-.shorts-view:not(.scrolling) .short.active.started .short-frame {
+.short.started .short-frame {
   background: transparent;
-}
-.shorts-view.scrolling .short.started .short-poster {
-  opacity: 1;
 }
 .shorts-feed::-webkit-scrollbar {
   display: none;
 }
 .short {
   position: relative;
+  z-index: 1;
   height: 100%;
   display: flex;
   align-items: center;

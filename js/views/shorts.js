@@ -28,8 +28,7 @@ export default function shortsView({ root, query }) {
   const useNative = s.backend === 'invidious' && !!s.invidiousInstance && (ps.engine === 'native' || ps.engine === 'auto');
 
   root.innerHTML = `
-    <div class="shorts-stage" hidden><div class="shorts-stage-host"></div></div>
-    <div class="shorts-feed" role="feed" aria-label="Shorts" aria-busy="true"><div class="shorts-list"></div><div class="shorts-foot"></div></div>
+    <div class="shorts-feed" role="feed" aria-label="Shorts" aria-busy="true"><div class="shorts-stage" hidden><div class="shorts-stage-host"></div></div><div class="shorts-list"></div><div class="shorts-foot"></div></div>
     <div class="shorts-nav" aria-label="Change short">
       <button class="snav-btn focusable" data-dir="-1" aria-label="Previous short" title="Previous (↑)">${icon('up')}</button>
       <button class="snav-btn focusable" data-dir="1" aria-label="Next short" title="Next (↓)">${icon('down')}</button>
@@ -42,6 +41,8 @@ export default function shortsView({ root, query }) {
   const stage = root.querySelector('.shorts-stage');
   const stageHost = stage.firstElementChild;
 
+  const STALL_MS = 15000;
+  let stallTimer = 0;
   const items = [];
   const seen = new Set();
   let next;
@@ -266,19 +267,26 @@ export default function shortsView({ root, query }) {
   }
 
   // ---------- Playback ----------
-  // One player for the whole feed, in a layer behind the slides and lined up with the short on
-  // screen. Changing short swaps the video inside it, instead of building a new YouTube player
-  // (and re-running its whole script) for every swipe.
+  // One player for the whole feed. It lives inside the scrolling feed, behind the slides, placed
+  // under the frame of the short it plays, so it scrolls along with that short and is never hidden.
+  // Changing short moves it and swaps the video inside it, instead of building a new YouTube
+  // player (and re-running its whole script) for every swipe.
   function placeStage() {
     if (!playerFor) return;
     const f = playerFor.querySelector('.short-frame').getBoundingClientRect();
-    const r = root.getBoundingClientRect();
-    Object.assign(stage.style, { top: `${f.top - r.top}px`, left: `${f.left - r.left}px`, width: `${f.width}px`, height: `${f.height}px` });
+    const r = feed.getBoundingClientRect();
+    Object.assign(stage.style, {
+      top: `${f.top - r.top + feed.scrollTop}px`,
+      left: `${f.left - r.left + feed.scrollLeft}px`,
+      width: `${f.width}px`,
+      height: `${f.height}px`,
+    });
   }
 
   /** Detach the player from its slide (the player itself keeps running for the next short). */
   function releaseSlide() {
     cancelAnimationFrame(progressRaf);
+    clearTimeout(stallTimer);
     if (player && started && playerFor?._item) {
       const t = player.time;
       const d = player.duration;
@@ -309,6 +317,7 @@ export default function shortsView({ root, query }) {
       const node = playerFor;
       node.classList.add('playing', 'started');
       node.classList.remove('buffering');
+      clearTimeout(stallTimer);
       if (!started) {
         started = true;
         history.record(node._item, p.time, p.duration || node._item.duration);
@@ -327,6 +336,7 @@ export default function shortsView({ root, query }) {
       })
       .on('error', (err) => {
         if (!mine()) return;
+        clearTimeout(stallTimer);
         playerFor.classList.remove('buffering');
         showError(playerFor, err);
       })
@@ -388,6 +398,14 @@ export default function shortsView({ root, query }) {
         paintControls();
       }
     }, 1500);
+    // Never leave a short spinning forever: if it hasn't started after a while, say so.
+    clearTimeout(stallTimer);
+    stallTimer = setTimeout(() => {
+      if (current() && !node.classList.contains('started')) {
+        node.classList.remove('buffering');
+        showError(node, { message: 'This short is taking too long to start.' });
+      }
+    }, STALL_MS);
   }
 
   function showError(node, err) {
@@ -473,17 +491,46 @@ export default function shortsView({ root, query }) {
   // player lines up with the short in view. Also keeps focus on that short.
   let scrollTimer = 0;
   feed.addEventListener('scroll', () => {
-    root.classList.add('scrolling');
     clearTimeout(scrollTimer);
     scrollTimer = setTimeout(() => {
-      root.classList.remove('scrolling');
       const i = indexInView();
       if (i >= 0 && i !== active) setActive(i, { focus: feed.contains(document.activeElement) });
-      placeStage();
     }, 120);
   }, { passive: true });
+
+  // Mouse wheels and trackpads: one short per gesture. Left to the browser, a wheel notch is far
+  // shorter than a short, so the snap pulls the feed straight back; and a trackpad flick would
+  // fly past several shorts.
+  let wheelAcc = 0;
+  let wheelLast = 0;
+  let wheelStep = 0;
+  feed.addEventListener('wheel', (e) => {
+    if (e.ctrlKey || Math.abs(e.deltaY) < Math.abs(e.deltaX)) return;
+    e.preventDefault();
+    const now = performance.now();
+    const dy = e.deltaMode === 1 ? e.deltaY * 40 : e.deltaMode === 2 ? e.deltaY * feed.clientHeight : e.deltaY;
+    // One gesture (wheel events less than 200 ms apart, trackpad momentum included) moves at
+    // most one short.
+    const gap = now - wheelLast;
+    wheelLast = now;
+    if (gap >= 200) {
+      wheelAcc = 0;
+      wheelStep = 0;
+    }
+    if (wheelStep) return;
+    wheelAcc += dy;
+    if (Math.abs(wheelAcc) < 30) return;
+    const d = wheelAcc > 0 ? 1 : -1;
+    wheelAcc = 0;
+    wheelStep = now;
+    scrollToIndex(active + d);
+  }, { passive: false });
+  // Keep the player under its short when the feed changes size (window resize, a phone's
+  // address bar showing or hiding, the sidebar opening).
   const onResize = () => placeStage();
   window.addEventListener('resize', onResize);
+  const resizeObs = window.ResizeObserver ? new ResizeObserver(onResize) : null;
+  resizeObs?.observe(feed);
 
   const removeKeys = pushKeyHandler((action, e) => {
     if (hidden || destroyed || activeScope() !== document.body) return false;
@@ -572,6 +619,7 @@ export default function shortsView({ root, query }) {
       document.removeEventListener('visibilitychange', onVisibility);
       document.removeEventListener('keydown', onKey);
       window.removeEventListener('resize', onResize);
+      resizeObs?.disconnect();
       document.title = 'SmartTube Web';
     },
   };
