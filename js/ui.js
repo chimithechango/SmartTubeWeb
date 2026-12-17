@@ -133,6 +133,11 @@ export function row({ title, load, more, ctx = {}, filter = true, hideEmpty = tr
         all.push(it);
         list.appendChild(card(it, rowCtx));
       }
+      // When the first row of a screen fills in, move initial focus onto its first card.
+      const a = document.activeElement;
+      if (first && items.length && section.parentElement?.querySelector('.row') === section && !section.closest('[hidden]') && (!a || a === document.body || (a.classList.contains('see-all') && section.contains(a)))) {
+        focusEl(list.firstElementChild, { instant: true });
+      }
       if (first && !items.length) {
         if (hideEmpty) section.remove();
         else list.innerHTML = `<div class="row-empty">${esc(emptyText)}</div>`;

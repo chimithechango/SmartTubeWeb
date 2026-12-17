@@ -142,7 +142,7 @@ export function focusFirst(root = activeScope()) {
   const pref = root.querySelector('[data-autofocus]');
   if (pref && isVisible(pref)) return focusEl(pref, { instant: true });
   const list = candidates(root.classList?.contains('scope') ? root : activeScope()).filter((e) => root.contains(e));
-  const main = list.find((e) => !e.closest('#sidebar')) || list[0];
+  const main = list.find((e) => e.classList.contains('card') && !e.closest('#sidebar')) || list.find((e) => !e.closest('#sidebar')) || list[0];
   if (main) focusEl(main, { instant: true });
 }
 

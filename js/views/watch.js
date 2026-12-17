@@ -45,7 +45,7 @@ export default async function watchView({ root, query }) {
         </div>
         <div class="times"><span class="t-cur">0:00</span><span class="t-info"></span><span class="t-dur"></span></div>
         <div class="buttons" role="toolbar" aria-label="Player controls" data-nav-memory></div>
-        <div class="player-rows"></div>
+        <div class="player-rows" data-scroll-start></div>
       </div>
     </div>
     <div class="upnext" hidden></div>`;

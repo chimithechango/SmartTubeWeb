@@ -1294,6 +1294,11 @@ body.kbd .setting:focus {
   overflow: hidden;
   margin-left: -0.4rem;
 }
+.player-rows::after {
+  content: '';
+  display: block;
+  height: 8rem;
+}
 .player-rows.expanded {
   overflow-y: auto;
   scrollbar-width: none;
@@ -1770,5 +1775,20 @@ body.settings-open #clock {
   }
   .un-body img {
     width: 8rem;
+  }
+}
+
+/* Collapsed sidebar shows icons only. */
+@media (min-width: 721px) {
+  .side-item span,
+  .brand span {
+    opacity: 0;
+    transition: opacity var(--dur);
+  }
+  #sidebar:focus-within .side-item span,
+  #sidebar:hover .side-item span,
+  #sidebar:focus-within .brand span,
+  #sidebar:hover .brand span {
+    opacity: 1;
   }
 }
