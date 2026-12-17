@@ -28,6 +28,7 @@ export default function shortsView({ root, query }) {
   const useNative = s.backend === 'invidious' && !!s.invidiousInstance && (ps.engine === 'native' || ps.engine === 'auto');
 
   root.innerHTML = `
+    <div class="shorts-stage" hidden><div class="shorts-stage-host"></div></div>
     <div class="shorts-feed" role="feed" aria-label="Shorts" aria-busy="true"><div class="shorts-list"></div><div class="shorts-foot"></div></div>
     <div class="shorts-nav" aria-label="Change short">
       <button class="snav-btn focusable" data-dir="-1" aria-label="Previous short" title="Previous (↑)">${icon('up')}</button>
@@ -38,6 +39,8 @@ export default function shortsView({ root, query }) {
   const foot = root.querySelector('.shorts-foot');
   const navUp = root.querySelector('[data-dir="-1"]');
   const navDown = root.querySelector('[data-dir="1"]');
+  const stage = root.querySelector('.shorts-stage');
+  const stageHost = stage.firstElementChild;
 
   const items = [];
   const seen = new Set();
@@ -263,97 +266,128 @@ export default function shortsView({ root, query }) {
   }
 
   // ---------- Playback ----------
-  function stopPlayer() {
+  // One player for the whole feed, in a layer behind the slides and lined up with the short on
+  // screen. Changing short swaps the video inside it, instead of building a new YouTube player
+  // (and re-running its whole script) for every swipe.
+  function placeStage() {
+    if (!playerFor) return;
+    const f = playerFor.querySelector('.short-frame').getBoundingClientRect();
+    const r = root.getBoundingClientRect();
+    Object.assign(stage.style, { top: `${f.top - r.top}px`, left: `${f.left - r.left}px`, width: `${f.width}px`, height: `${f.height}px` });
+  }
+
+  /** Detach the player from its slide (the player itself keeps running for the next short). */
+  function releaseSlide() {
     cancelAnimationFrame(progressRaf);
-    if (player) {
-      if (started && playerFor?._item) {
-        const t = player.time;
-        const d = player.duration;
-        if (t > 0) history.setPosition(playerFor._item.id, t, d);
-      }
-      player.destroy();
+    if (player && started && playerFor?._item) {
+      const t = player.time;
+      const d = player.duration;
+      if (t > 0) history.setPosition(playerFor._item.id, t, d);
     }
     if (playerFor) {
       playerFor.classList.remove('playing', 'started', 'buffering');
-      playerFor.querySelector('.short-host').replaceChildren();
       playerFor.querySelector('.short-progress i').style.width = '0';
     }
-    player = null;
     playerFor = null;
     started = false;
   }
 
-  async function startPlayer(node) {
-    stopPlayer();
-    const v = node._item;
-    const host = node.querySelector('.short-host');
-    playerFor = node;
-    node.classList.add('buffering');
-    fillDetails(node);
-    // Get the next short's title and channel ready before it scrolls in.
-    const after = node.nextElementSibling;
-    if (after) setTimeout(() => !destroyed && fillDetails(after), 1500);
-    document.title = v.title ? `${v.title} · Shorts · SmartTube Web` : 'Shorts · SmartTube Web';
+  function stopPlayer() {
+    releaseSlide();
+    player?.destroy();
+    player = null;
+    stage.hidden = true;
+  }
+
+  function createPlayer() {
     const p = useNative
-      ? new NativePlayer(host, { quality: ps.quality, captions: ps.captions, captionsLang: ps.captionsLang })
-      : new EmbedPlayer(host, { nocookie: ps.nocookie, captions: ps.captions, captionsLang: ps.captionsLang, lang: s.lang, quality: ps.quality });
-    player = p;
-    const mine = () => player === p && !destroyed;
+      ? new NativePlayer(stageHost, { quality: ps.quality, captions: ps.captions, captionsLang: ps.captionsLang })
+      : new EmbedPlayer(stageHost, { nocookie: ps.nocookie, captions: ps.captions, captionsLang: ps.captionsLang, lang: s.lang, quality: ps.quality });
+    const mine = () => player === p && !destroyed && playerFor;
     p.on('play', () => {
       if (!mine()) return;
+      const node = playerFor;
       node.classList.add('playing', 'started');
       node.classList.remove('buffering');
       if (!started) {
         started = true;
-        history.record(v, p.time, p.duration || v.duration);
+        history.record(node._item, p.time, p.duration || node._item.duration);
       }
       paintControls();
       tickProgress();
     })
-      .on('pause', () => mine() && (node.classList.remove('playing'), paintControls()))
-      .on('buffering', () => mine() && node.classList.add('buffering'))
+      .on('pause', () => mine() && (playerFor.classList.remove('playing'), paintControls()))
+      .on('buffering', () => mine() && playerFor.classList.add('buffering'))
       .on('ended', () => {
         // Shorts loop.
         if (!mine()) return;
-        history.setPosition(v.id, p.duration, p.duration);
+        history.setPosition(playerFor._item.id, p.duration, p.duration);
         p.seek(0);
         p.play();
       })
       .on('error', (err) => {
         if (!mine()) return;
-        node.classList.remove('buffering');
-        showError(node, err);
+        playerFor.classList.remove('buffering');
+        showError(playerFor, err);
       })
       .on('ready', () => {
         if (!mine()) return;
         if (muted) p.setMuted(true);
         else if (ps.volume !== 100) p.setVolume(ps.volume);
-        // Browsers may block autoplay with sound until the user interacts; fall back to muted.
-        setTimeout(() => {
-          if (mine() && p.paused && !node.classList.contains('started')) {
-            muted = true;
-            p.setMuted(true);
-            p.play();
-            paintControls();
-          }
-        }, 1500);
       });
+    return p;
+  }
 
+  async function startPlayer(node) {
+    if (playerFor === node && player) return;
+    releaseSlide();
+    const v = node._item;
+    playerFor = node;
+    node.classList.add('buffering');
+    node.querySelector('.short-host').replaceChildren();
+    fillDetails(node);
+    // Get the next shorts' titles and channels ready before they scroll in.
+    setTimeout(() => {
+      for (let n = node.nextElementSibling, k = 0; n && k < 2 && !destroyed; n = n.nextElementSibling, k++) fillDetails(n);
+    }, 800);
+    document.title = v.title ? `${v.title} · Shorts · SmartTube Web` : 'Shorts · SmartTube Web';
+    placeStage();
+    stage.hidden = false;
+
+    const reuse = !!player && !useNative;
+    if (!reuse) {
+      player?.destroy();
+      player = createPlayer();
+    }
+    const p = player;
+    const current = () => player === p && playerFor === node && !destroyed;
     try {
       if (useNative) {
         const details = await api().video(v.id);
-        if (!mine()) return;
+        if (!current()) return;
         Object.assign(v, details, { type: 'video' });
         await p.load(details, 0);
+      } else if (reuse) {
+        await p.switchTo(v.id, 0);
       } else {
         await p.load(v.id, 0);
       }
     } catch (e) {
-      if (mine()) showError(node, e);
+      if (current()) showError(node, e);
       return;
     }
-    if (!mine()) return;
+    if (!current()) return;
+    if (muted) p.setMuted(true);
     paintControls();
+    // Browsers may block autoplay with sound until the user interacts; fall back to muted.
+    setTimeout(() => {
+      if (current() && p.paused && !node.classList.contains('started')) {
+        muted = true;
+        p.setMuted(true);
+        p.play();
+        paintControls();
+      }
+    }, 1500);
   }
 
   function showError(node, err) {
@@ -435,15 +469,21 @@ export default function shortsView({ root, query }) {
   navUp.addEventListener('click', () => scrollToIndex(active - 1));
   navDown.addEventListener('click', () => scrollToIndex(active + 1));
 
-  // Keep focus on the short in view when scrolling with the wheel or by touch.
+  // While the feed moves, the player layer hides and the thumbnails show; when it settles, the
+  // player lines up with the short in view. Also keeps focus on that short.
   let scrollTimer = 0;
   feed.addEventListener('scroll', () => {
+    root.classList.add('scrolling');
     clearTimeout(scrollTimer);
     scrollTimer = setTimeout(() => {
+      root.classList.remove('scrolling');
       const i = indexInView();
       if (i >= 0 && i !== active) setActive(i, { focus: feed.contains(document.activeElement) });
-    }, 160);
+      placeStage();
+    }, 120);
   }, { passive: true });
+  const onResize = () => placeStage();
+  window.addEventListener('resize', onResize);
 
   const removeKeys = pushKeyHandler((action, e) => {
     if (hidden || destroyed || activeScope() !== document.body) return false;
@@ -531,6 +571,7 @@ export default function shortsView({ root, query }) {
       removeKeys();
       document.removeEventListener('visibilitychange', onVisibility);
       document.removeEventListener('keydown', onKey);
+      window.removeEventListener('resize', onResize);
       document.title = 'SmartTube Web';
     },
   };

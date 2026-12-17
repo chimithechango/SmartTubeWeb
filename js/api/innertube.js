@@ -322,9 +322,10 @@ async function watchPage(id) {
       type: 'video',
       id,
       title: txt(primary.title),
-      channelTitle: txt(owner.title),
-      channelId: browseIdOf(owner.title) || browseIdOf(owner.navigationEndpoint),
-      channelThumb: lastThumb(owner.thumbnail),
+      // Collaborations ("A and B") use attributedTitle and an avatar stack instead.
+      channelTitle: txt(owner.title) || txt(owner.attributedTitle),
+      channelId: browseIdOf(owner.title) || browseIdOf(owner.navigationEndpoint) || browseIdOf(owner.attributedTitle),
+      channelThumb: lastThumb(owner.thumbnail) || abs(find(owner.avatarStack, 'sources')?.at(-1)?.url),
       subsText: txt(owner.subscriberCountText),
       thumb: vthumb(id),
       poster: `https://i.ytimg.com/vi/${id}/hqdefault.jpg`,

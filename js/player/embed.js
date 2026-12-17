@@ -3,6 +3,10 @@
 import { BasePlayer, QUALITY_LABEL, HEIGHT_TO_YT } from './base.js';
 
 let apiReady = null;
+/** Load YouTube's player script ahead of time, so the first video doesn't wait for it. */
+export function preloadPlayerApi() {
+  return loadApi().catch(() => {});
+}
 function loadApi() {
   if (window.YT?.Player) return Promise.resolve();
   if (apiReady) return apiReady;
@@ -49,6 +53,26 @@ export class EmbedPlayer extends BasePlayer {
 
   async load(videoId, start = 0) {
     await loadApi();
+    this.videoId = videoId;
+    this._fellBack = false;
+    return this._create(videoId, start);
+  }
+
+  /** Play another video in the same player: much faster than building a new one. */
+  switchTo(videoId, start = 0) {
+    if (!this.ready || !this.yt?.loadVideoById) return this.load(videoId, start);
+    this.videoId = videoId;
+    this._fellBack = false;
+    this._ended = false;
+    this.yt.loadVideoById({ videoId, startSeconds: Math.floor(start) || 0 });
+    return Promise.resolve();
+  }
+
+  _create(videoId, start) {
+    this.ready = false;
+    try {
+      this.yt?.destroy?.();
+    } catch {}
     const div = document.createElement('div');
     this.host.replaceChildren(div);
     return new Promise((resolve) => {
@@ -100,7 +124,17 @@ export class EmbedPlayer extends BasePlayer {
               this.emit('ended');
             } else if (s === 3) this.emit('buffering');
           },
-          onError: (e) => this.emit('error', { code: e.data, message: ERRORS[e.data] || `Playback error (${e.data}).`, embedBlocked: [101, 150, 153].includes(e.data) }),
+          onError: (e) => {
+            const embedBlocked = [101, 150, 153].includes(e.data);
+            // Some videos refuse the privacy-enhanced host but play on youtube.com: retry there once.
+            if (embedBlocked && this.opts.nocookie && !this._fellBack) {
+              this._fellBack = true;
+              this.opts.nocookie = false;
+              this._create(this.videoId, this.time || 0);
+              return;
+            }
+            this.emit('error', { code: e.data, message: ERRORS[e.data] || `Playback error (${e.data}).`, embedBlocked });
+          },
           onApiChange: () => this.emit('tracks'),
           onPlaybackQualityChange: () => this.emit('quality'),
           onPlaybackRateChange: () => this.emit('rate'),

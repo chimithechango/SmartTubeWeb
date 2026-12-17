@@ -1705,6 +1705,40 @@ body.settings-open #clock {
 .shorts-list {
   display: contents;
 }
+/* The one player for the feed sits behind the slides, lined up with the short on screen. */
+.shorts-stage {
+  position: absolute;
+  z-index: 0;
+  overflow: hidden;
+  border-radius: var(--radius);
+  background: #000;
+}
+.shorts-stage[hidden],
+.shorts-view.scrolling .shorts-stage {
+  visibility: hidden;
+}
+.shorts-stage-host,
+.shorts-stage-host > *,
+.shorts-stage-host iframe,
+.shorts-stage-host video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+.shorts-stage-host video {
+  object-fit: cover;
+}
+.shorts-feed {
+  z-index: 1;
+}
+.shorts-view:not(.scrolling) .short.active.started .short-frame {
+  background: transparent;
+}
+.shorts-view.scrolling .short.started .short-poster {
+  opacity: 1;
+}
 .shorts-feed::-webkit-scrollbar {
   display: none;
 }
@@ -2018,6 +2052,9 @@ body.kbd .sact:focus .sact-ic {
     width: 100%;
     max-width: none;
     aspect-ratio: auto;
+    border-radius: 0;
+  }
+  .shorts-stage {
     border-radius: 0;
   }
   .short-info {

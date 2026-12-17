@@ -3,7 +3,7 @@
 import { initNav, setBackFallback, focusEl, focusFirst } from './nav.js';
 import { defineRoute, startRouter, back, currentHash } from './router.js';
 import { applyTheme } from './theme.js';
-import { getSettings, onChange } from './store.js';
+import { getSettings, onChange, hasBackend } from './store.js';
 import { icon } from './icons.js';
 import { el, esc } from './util.js';
 
@@ -139,6 +139,14 @@ function boot() {
   resetIdle();
   tickClock();
   setInterval(tickClock, 15000);
+
+  // Get YouTube's player ready while the user browses, so the first video starts sooner.
+  const idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 1500));
+  idle(() => {
+    const s = getSettings();
+    const native = s.backend === 'invidious' && s.player.engine !== 'embed';
+    if (hasBackend() && !native) import('./player/embed.js').then((m) => m.preloadPlayerApi());
+  });
 
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
     navigator.serviceWorker.register('sw.js').catch(() => {});
