@@ -10,7 +10,7 @@ import { icon } from '../icons.js';
 import { pushKeyHandler, focusEl, activeScope, isTextInput } from '../nav.js';
 import { getSettings, setSetting, history, playlists, subs, hasBackend, SB_CATEGORIES, PLAYER_BUTTONS, WATCH_LATER } from '../store.js';
 import { EmbedPlayer } from '../player/embed.js';
-import { NativePlayer } from '../player/native.js';
+import { NativePlayer, nativeUnreliable, noteNativeFailure } from '../player/native.js';
 
 const SLEEP = { 0: 'Off', 15: '15 minutes', 30: '30 minutes', 45: '45 minutes', 60: '1 hour', 90: '1.5 hours', 120: '2 hours', end: 'End of this video' };
 let sleepUntil = null; // survives moving to the next video
@@ -111,7 +111,7 @@ export default async function watchView({ root, query }) {
   const wantNative = ps.engine === 'native' || (ps.engine === 'auto' && s.backend === 'invidious');
   const canNative = s.backend === 'invidious' && !!s.invidiousInstance;
   if (ps.engine === 'native' && !canNative) toast('The built-in player needs an Invidious source. Using the YouTube player.', { timeout: 4000 });
-  const useNative = wantNative && canNative;
+  const useNative = wantNative && canNative && !(ps.engine === 'auto' && nativeUnreliable());
 
   const hist = history.get(id);
   let start = query.t != null ? Number(query.t) : 0;
@@ -1010,6 +1010,7 @@ export default async function watchView({ root, query }) {
   function fallBackToEmbed(err) {
     if (fellBack || destroyed) return;
     fellBack = true;
+    noteNativeFailure();
     console.warn('Invidious playback failed, using the YouTube player:', err);
     toast('The Invidious server couldn’t play this video, so YouTube’s player is used instead.', { timeout: 4000 });
     player?.destroy();

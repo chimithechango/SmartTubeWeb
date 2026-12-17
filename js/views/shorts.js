@@ -11,7 +11,7 @@ import { icon } from '../icons.js';
 import { pushKeyHandler, focusEl, activeScope } from '../nav.js';
 import { getSettings, hasBackend, history, subs } from '../store.js';
 import { EmbedPlayer } from '../player/embed.js';
-import { NativePlayer } from '../player/native.js';
+import { NativePlayer, nativeUnreliable, noteNativeFailure } from '../player/native.js';
 
 const PRELOAD_AHEAD = 4; // fetch the next page when this close to the end
 
@@ -25,7 +25,7 @@ export default function shortsView({ root, query }) {
 
   const s = getSettings();
   const ps = s.player;
-  let useNative = s.backend === 'invidious' && !!s.invidiousInstance && (ps.engine === 'native' || ps.engine === 'auto');
+  let useNative = s.backend === 'invidious' && !!s.invidiousInstance && (ps.engine === 'native' || (ps.engine === 'auto' && !nativeUnreliable()));
 
   root.innerHTML = `
     <div class="shorts-feed" role="feed" aria-label="Shorts" aria-busy="true"><div class="shorts-stage" hidden><div class="shorts-stage-host"></div></div><div class="shorts-list"></div><div class="shorts-foot"></div></div>
@@ -309,7 +309,7 @@ export default function shortsView({ root, query }) {
 
   function createPlayer() {
     const p = useNative
-      ? new NativePlayer(stageHost, { quality: ps.quality, captions: ps.captions, captionsLang: ps.captionsLang })
+      ? new NativePlayer(stageHost, { quality: ps.quality, captions: ps.captions, captionsLang: ps.captionsLang, progressiveFirst: true })
       : new EmbedPlayer(stageHost, { nocookie: ps.nocookie, captions: ps.captions, captionsLang: ps.captionsLang, lang: s.lang, quality: ps.quality });
     const mine = () => player === p && !destroyed && playerFor;
     p.on('play', () => {
@@ -417,6 +417,7 @@ export default function shortsView({ root, query }) {
     console.warn('Invidious playback failed, using the YouTube player:', err);
     toast('The Invidious server couldn’t play this short, so YouTube’s player is used instead.', { timeout: 4000 });
     useNative = false;
+    noteNativeFailure();
     releaseSlide();
     player?.destroy();
     player = null;

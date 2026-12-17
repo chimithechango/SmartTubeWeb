@@ -12,6 +12,7 @@ import {
 import { api } from '../api/index.js';
 import { youtube } from '../api/youtube.js';
 import { listInstances } from '../api/invidious.js';
+import { resetNativeFailures } from '../player/native.js';
 import { innertube } from '../api/innertube.js';
 import { googleSignIn } from '../api/extras.js';
 import { clearCache } from '../api/cache.js';
@@ -189,20 +190,31 @@ async function copyRelayCode() {
 }
 
 async function pickInstance() {
-  toast('Looking for public instances…', { timeout: 1500 });
+  toast('Testing public Invidious servers from your network…', { timeout: 6000 });
   try {
-    const list = await listInstances();
-    if (!list.length) return toast('No public instance allows other sites right now. Self-host one, or use a YouTube API key.', { timeout: 6000 });
-    const c = await showMenu({ title: 'Public Invidious instances', subtitle: 'Only instances with an open API are listed.', items: list.map((i) => ({ label: `${i.flag || ''} ${i.name}`, sub: i.region, url: i.url })) });
+    const all = await listInstances();
+    const list = all.filter((i) => i.status !== 'down');
+    if (!list.length) return toast('No public Invidious server answers this site right now. Use the relay, or host your own server.', { timeout: 6000 });
+    const down = all.length - list.length;
+    const c = await showMenu({
+      title: 'Public Invidious servers',
+      subtitle: `Tested just now from your network.${down ? ` ${down} other server${down > 1 ? 's' : ''} didn’t answer.` : ''}`,
+      items: list.map((i) => ({
+        label: `${i.flag || ''} ${i.name}`.trim(),
+        sub: [i.status === 'ok' ? 'Search and videos work' : 'Search works; videos play in YouTube’s player', i.ms != null ? `${i.ms} ms` : '', i.region].filter(Boolean).join(' · '),
+        url: i.url,
+      })),
+    });
     if (c) {
       setSetting('invidiousInstance', c.url);
+      resetNativeFailures();
       setSetting('backend', 'invidious');
       clearCache();
       refresh();
       testSource();
     }
   } catch {
-    toast('Could not load the instance list. Enter an instance address by hand.', { timeout: 5000 });
+    toast('Could not test the servers. Enter a server address by hand.', { timeout: 5000 });
   }
 }
 
@@ -229,8 +241,8 @@ function render(section, pane) {
         );
       } else {
         add(
-          text('Instance address', 'invidiousInstance', { placeholder: 'https://invidious.example.com', sub: 'The server must allow API requests from other sites (CORS).', onChange: () => clearCache() }),
-          action('Find a public instance', 'Lists healthy instances with an open API', pickInstance, { ic: 'search' }),
+          text('Instance address', 'invidiousInstance', { placeholder: 'https://invidious.example.com', sub: 'The server must allow API requests from other sites (CORS).', onChange: () => (clearCache(), resetNativeFailures()) }),
+          action('Find a public server', 'Tests public servers from your network and lists the ones that work', pickInstance, { ic: 'search' }),
           note('Invidious also streams the video directly, which enables the built-in player: no ads, every quality up to 4K/8K, speeds up to 4×, picture-in-picture and audio in the background.'),
         );
       }

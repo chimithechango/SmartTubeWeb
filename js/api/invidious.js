@@ -6,6 +6,8 @@ import { pool, isoDate } from '../util.js';
 import { cached } from './cache.js';
 import { ApiError } from './youtube.js';
 
+const TIMEOUT_MS = 8000;
+
 function base() {
   let b = getSettings().invidiousInstance.trim().replace(/\/+$/, '');
   if (b && !/^https?:\/\//.test(b)) b = 'https://' + b;
@@ -21,10 +23,17 @@ async function call(path, params = {}, ttl = 600) {
   const url = `${base()}/api/v1/${path}?${q}`;
   return cached(url, ttl, async () => {
     let res;
+    // A server that doesn't answer shouldn't hold the page up: give up after a few seconds.
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), TIMEOUT_MS);
     try {
-      res = await fetch(url);
+      res = await fetch(url, { signal: ctl.signal });
     } catch {
-      throw new ApiError(`Could not reach ${base()}. The instance may be down or may not allow requests from this site (CORS).`, 'network');
+      throw ctl.signal.aborted
+        ? new ApiError(`${base()} took too long to answer. It may be overloaded; try another server.`, 'timeout')
+        : new ApiError(`Could not reach ${base()}. The instance may be down or may not allow requests from this site (CORS).`, 'network');
+    } finally {
+      clearTimeout(timer);
     }
     const data = await res.json().catch(() => null);
     if (res.status === 403 || res.status === 401 || res.status === 429)
@@ -246,10 +255,57 @@ export const invidious = {
 };
 
 /** Healthy public instances whose API is open to other sites. */
+// Servers known to work, beyond the official list (which marks most servers as closed to other sites).
+const EXTRA_INSTANCES = [
+  'https://invidious.ducks.party',
+  'https://invidious.f5.si',
+  'https://invidious.darkness.services',
+  'https://yewtu.be',
+  'https://invidious.protokolla.fi',
+  'https://inv.odyssey346.dev',
+  'https://invidious.materialio.us',
+];
+
+async function probe(url, path, ms = 6000) {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), ms);
+  const t0 = performance.now();
+  try {
+    const res = await fetch(`${url}/api/v1/${path}`, { signal: ctl.signal });
+    const data = res.ok ? await res.json() : null;
+    return data && !data.error ? { ms: Math.round(performance.now() - t0), data } : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Search, then look up a video from those results (a popular one may be answered from a cache). */
+async function testInstance(url) {
+  const search = await probe(url, 'search?q=news&type=video&sort=upload_date&fields=videoId');
+  const id = Array.isArray(search?.data) ? search.data.find((v) => v.videoId)?.videoId : null;
+  if (!id) return { status: 'down', ms: null };
+  const video = await probe(url, `videos/${id}?fields=videoId,formatStreams`);
+  return { status: video?.data.formatStreams?.length ? 'ok' : 'search', ms: search.ms };
+}
+
+/**
+ * Public Invidious servers, each tested from this browser: whether search and videos work here.
+ * Servers that work come first, fastest first.
+ */
 export async function listInstances() {
-  const res = await fetch('https://api.invidious.io/instances.json?sort_by=health');
-  const data = await res.json();
-  return data
-    .filter(([, i]) => i.type === 'https' && i.api && i.cors)
-    .map(([name, i]) => ({ name, url: i.uri, region: i.region, flag: i.flag }));
+  const known = new Map();
+  try {
+    const res = await fetch('https://api.invidious.io/instances.json?sort_by=health');
+    for (const [name, i] of await res.json()) if (i.type === 'https' && !/\.(ygg|onion|i2p)$/.test(name)) known.set(i.uri.replace(/\/+$/, ''), { name, region: i.region, flag: i.flag });
+  } catch {}
+  for (const url of EXTRA_INSTANCES) if (!known.has(url)) known.set(url, { name: new URL(url).host });
+  const list = await Promise.all(
+    [...known].map(async ([url, info]) => {
+      return { ...info, url, ...(await testInstance(url)) };
+    }),
+  );
+  const rank = { ok: 0, search: 1, down: 2 };
+  return list.sort((a, b) => rank[a.status] - rank[b.status] || (a.ms ?? 1e9) - (b.ms ?? 1e9));
 }

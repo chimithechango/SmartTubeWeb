@@ -45,6 +45,34 @@ export function openShort(item, ctx = {}) {
 }
 
 // ---------- Cards ----------
+/**
+ * Start fetching a video's details as soon as the user shows they're about to open it (touch,
+ * press, hover, or resting focus with the remote), so the watch page has them by the time it opens.
+ * Not with the YouTube Data API, where each lookup spends the user's quota.
+ */
+function warmOnIntent(node, id) {
+  let timer = 0;
+  const warm = () => {
+    clearTimeout(timer);
+    if (getSettings().backend === 'youtube') return;
+    api()
+      .video(id)
+      .catch(() => {});
+  };
+  const later = (ms) => () => {
+    clearTimeout(timer);
+    timer = setTimeout(warm, ms);
+  };
+  const cancel = () => clearTimeout(timer);
+  // A touch that turns into a scroll is cancelled by the browser before the timer runs.
+  node.addEventListener('pointerdown', (e) => (e.pointerType === 'touch' ? later(80)() : warm()), { passive: true });
+  node.addEventListener('pointercancel', cancel);
+  node.addEventListener('pointerenter', (e) => e.pointerType === 'mouse' && later(150)());
+  node.addEventListener('pointerleave', cancel);
+  node.addEventListener('focus', later(600));
+  node.addEventListener('blur', cancel);
+}
+
 export function card(item, ctx = {}) {
   let node;
   if (item.type === 'channel') {
@@ -73,6 +101,7 @@ export function card(item, ctx = {}) {
   }
   itemOf.set(node, item);
   node.addEventListener('click', () => (ctx.onOpen ? ctx.onOpen(item, ctx) : openItem(item, ctx)));
+  if (item.type === 'video' && item.id) warmOnIntent(node, item.id);
   const menu = (e) => {
     e.preventDefault();
     itemMenu(item, ctx);

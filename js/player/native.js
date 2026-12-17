@@ -5,6 +5,32 @@ import { BasePlayer } from './base.js';
 
 const SHAKA = 'https://cdn.jsdelivr.net/npm/shaka-player@4/dist/shaka-player.compiled.js';
 let shakaLoading = null;
+// After the Invidious server has failed to play two videos in this visit, go straight to
+// YouTube's player instead of waiting for it to fail again.
+const FAILS = 'stw.nativeFails';
+export function nativeUnreliable() {
+  try {
+    return Number(sessionStorage.getItem(FAILS)) >= 2;
+  } catch {
+    return false;
+  }
+}
+export function noteNativeFailure() {
+  try {
+    sessionStorage.setItem(FAILS, String(Number(sessionStorage.getItem(FAILS)) + 1));
+  } catch {}
+}
+export function resetNativeFailures() {
+  try {
+    sessionStorage.removeItem(FAILS);
+  } catch {}
+}
+
+/** Load the streaming engine ahead of time, so the first video doesn't wait for it. */
+export function preloadShaka() {
+  return loadShaka().catch(() => {});
+}
+
 function loadShaka() {
   if (window.shaka) return Promise.resolve(window.shaka);
   if (shakaLoading) return shakaLoading;
@@ -64,7 +90,10 @@ export class NativePlayer extends BasePlayer {
   async load(details, start = 0) {
     this.details = details;
     this.progressive = (details.formatStreams || []).filter((f) => f.url).sort((a, b) => b.height - a.height);
-    const manifest = details.isLive ? details.hls : details.adaptive ? details.dash : null;
+    // progressiveFirst: play the single-file stream when there is one. It starts several times
+    // faster than the adaptive stream, at up to 360p (used for Shorts).
+    const quick = this.opts.progressiveFirst && !details.isLive && this.progressive.length;
+    const manifest = quick ? null : details.isLive ? details.hls : details.adaptive ? details.dash : null;
     let usedShaka = false;
     if (manifest) {
       try {
@@ -72,7 +101,12 @@ export class NativePlayer extends BasePlayer {
         if (shaka.Player.isBrowserSupported()) {
           this.shaka = new shaka.Player();
           await this.shaka.attach(this.video);
-          this.shaka.configure({ streaming: { bufferingGoal: 30, rebufferingGoal: 2 }, abr: { enabled: this.opts.quality === 'auto' } });
+          // Start playing as soon as half a second is buffered, rather than waiting for two seconds.
+          this.shaka.configure({
+            streaming: { bufferingGoal: 30, rebufferingGoal: 0.5 },
+            manifest: { dash: { ignoreMinBufferTime: true } },
+            abr: { enabled: this.opts.quality === 'auto' },
+          });
           this.shaka.addEventListener('error', (e) => console.warn('shaka', e.detail));
           this.shaka.addEventListener('variantchanged', () => this.emit('quality'));
           this.shaka.addEventListener('adaptation', () => this.emit('quality'));

@@ -145,7 +145,10 @@ function boot() {
   idle(() => {
     const s = getSettings();
     const native = s.backend === 'invidious' && s.player.engine !== 'embed';
-    if (hasBackend() && !native) import('./player/embed.js').then((m) => m.preloadPlayerApi());
+    if (!hasBackend()) return;
+    // YouTube's player is also the fallback when an Invidious server can't play a video.
+    import('./player/embed.js').then((m) => m.preloadPlayerApi());
+    if (native) import('./player/native.js').then((m) => !m.nativeUnreliable() && m.preloadShaka());
   });
 
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
