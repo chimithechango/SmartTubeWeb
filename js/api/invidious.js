@@ -27,6 +27,8 @@ async function call(path, params = {}, ttl = 600) {
       throw new ApiError(`Could not reach ${base()}. The instance may be down or may not allow requests from this site (CORS).`, 'network');
     }
     const data = await res.json().catch(() => null);
+    if (res.status === 403 || res.status === 401 || res.status === 429)
+      throw new ApiError(`${base()} refused the request (${res.status}). Most public Invidious servers have turned off their API for other sites; pick another server, host your own, or use the relay.`, res.status);
     if (!res.ok || !data) throw new ApiError(data?.error || `The Invidious instance answered with an error (${res.status}).`, res.status);
     if (data.error) throw new ApiError(data.error, 'error');
     return data;

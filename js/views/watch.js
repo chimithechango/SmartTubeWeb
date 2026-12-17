@@ -944,9 +944,8 @@ export default async function watchView({ root, query }) {
     ? api()
         .video(id)
         .catch((e) => {
-          if (useNative) throw e;
           console.warn(e);
-          return null;
+          return useNative ? { error: e } : null;
         })
     : Promise.resolve(null);
 
@@ -956,57 +955,86 @@ export default async function watchView({ root, query }) {
     if (!destroyed) paintButtons();
   });
 
+  function makePlayer(native) {
+    const p = native
+      ? new NativePlayer(host, { quality: ps.quality, captions: ps.captions, captionsLang: ps.captionsLang })
+      : new EmbedPlayer(host, { nocookie: ps.nocookie, captions: ps.captions, captionsLang: ps.captionsLang, lang: s.lang, quality: ps.quality });
+    const mine = () => player === p && !destroyed;
+    p.on('play', () => {
+      if (!mine()) return;
+      spinner.hidden = true;
+      if (!started) {
+        started = true;
+        history.record(video, p.time, p.duration || video.duration);
+      }
+      paintButtons();
+      armHide();
+      lockWake(true);
+      if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'playing';
+    })
+      .on('pause', () => {
+        if (!mine()) return;
+        paintButtons();
+        if (osdVisible) clearTimeout(hideTimer);
+        else showOSD();
+        lockWake(false);
+        if (started) history.setPosition(id, p.time, p.duration);
+        if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'paused';
+      })
+      .on('buffering', () => mine() && (spinner.hidden = false))
+      .on('ended', () => {
+        if (!mine()) return;
+        paintButtons();
+        onEnded();
+      })
+      .on('error', (err) => {
+        if (!mine()) return;
+        // The Invidious server refused the stream before it started: use YouTube's player instead.
+        if (p.kind === 'native' && !(p.time > 0)) fallBackToEmbed(err);
+        else showError(err);
+      })
+      .on('tracks', () => mine() && paintButtons())
+      .on('rate', () => mine() && paintButtons())
+      .on('quality', () => mine() && paintButtons())
+      .on('ready', () => {
+        if (!mine()) return;
+        spinner.hidden = true;
+        if (ps.speed !== 1) p.setRate(ps.speed);
+        if (ps.volume !== 100) p.setVolume(ps.volume);
+        paintMarks();
+      });
+    return p;
+  }
+
+  let fellBack = false;
+  function fallBackToEmbed(err) {
+    if (fellBack || destroyed) return;
+    fellBack = true;
+    console.warn('Invidious playback failed, using the YouTube player:', err);
+    toast('The Invidious server couldn’t play this video, so YouTube’s player is used instead.', { timeout: 4000 });
+    player?.destroy();
+    player = makePlayer(false);
+    spinner.hidden = false;
+    player.load(id, start).catch((e) => showError(e));
+    paintButtons();
+  }
+
   // Start playback without holding up the router.
   (async () => {
     try {
       if (useNative) {
-        player = new NativePlayer(host, { quality: ps.quality, captions: ps.captions, captionsLang: ps.captionsLang });
-      } else {
-        player = new EmbedPlayer(host, { nocookie: ps.nocookie, captions: ps.captions, captionsLang: ps.captionsLang, lang: s.lang, quality: ps.quality });
-      }
-      player
-        .on('play', () => {
-          spinner.hidden = true;
-          if (!started) {
-            started = true;
-            history.record(video, player.time, player.duration || video.duration);
-          }
-          paintButtons();
-          armHide();
-          lockWake(true);
-          if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'playing';
-        })
-        .on('pause', () => {
-          paintButtons();
-          if (osdVisible) clearTimeout(hideTimer);
-          else showOSD();
-          lockWake(false);
-          if (started) history.setPosition(id, player.time, player.duration);
-          if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'paused';
-        })
-        .on('buffering', () => (spinner.hidden = false))
-        .on('ended', () => {
-          paintButtons();
-          onEnded();
-        })
-        .on('error', (err) => showError(err))
-        .on('tracks', () => paintButtons())
-        .on('rate', () => paintButtons())
-        .on('quality', () => paintButtons())
-        .on('ready', () => {
-          spinner.hidden = true;
-          if (ps.speed !== 1) player.setRate(ps.speed);
-          if (ps.volume !== 100) player.setVolume(ps.volume);
-          paintMarks();
-        });
-
-      if (useNative) {
+        player = makePlayer(true);
         const details = await detailsPromise;
         if (destroyed) return;
-        Object.assign(video, details);
-        if (details.related?.length) related = filterItems(details.related);
-        await player.load(details, start);
+        if (details?.error) {
+          fallBackToEmbed(details.error);
+        } else {
+          Object.assign(video, details);
+          if (details.related?.length) related = filterItems(details.related);
+          await player.load(details, start).catch((e) => fallBackToEmbed(e));
+        }
       } else {
+        player = makePlayer(false);
         player.load(id, start).catch((e) => showError(e));
         const details = await detailsPromise;
         if (destroyed) return;

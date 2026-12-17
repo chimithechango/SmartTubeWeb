@@ -1,6 +1,6 @@
 // Offline app shell. Same-origin files: network first, falling back to cache.
 // Third-party requests (YouTube, SponsorBlock...) are never cached here.
-const CACHE = 'stw-v4';
+const CACHE = 'stw-v5';
 const SHELL = [
   './', 'index.html', 'css/app.css', 'manifest.webmanifest', 'icons/icon.svg',
   'js/main.js', 'js/util.js', 'js/store.js', 'js/nav.js', 'js/router.js', 'js/ui.js', 'js/icons.js', 'js/theme.js',

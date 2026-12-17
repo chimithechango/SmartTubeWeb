@@ -25,7 +25,7 @@ export default function shortsView({ root, query }) {
 
   const s = getSettings();
   const ps = s.player;
-  const useNative = s.backend === 'invidious' && !!s.invidiousInstance && (ps.engine === 'native' || ps.engine === 'auto');
+  let useNative = s.backend === 'invidious' && !!s.invidiousInstance && (ps.engine === 'native' || ps.engine === 'auto');
 
   root.innerHTML = `
     <div class="shorts-feed" role="feed" aria-label="Shorts" aria-busy="true"><div class="shorts-stage" hidden><div class="shorts-stage-host"></div></div><div class="shorts-list"></div><div class="shorts-foot"></div></div>
@@ -336,6 +336,7 @@ export default function shortsView({ root, query }) {
       })
       .on('error', (err) => {
         if (!mine()) return;
+        if (p.kind === 'native' && !(p.time > 0)) return fallBackToEmbed(playerFor, err);
         clearTimeout(stallTimer);
         playerFor.classList.remove('buffering');
         showError(playerFor, err);
@@ -383,7 +384,9 @@ export default function shortsView({ root, query }) {
         await p.load(v.id, 0);
       }
     } catch (e) {
-      if (current()) showError(node, e);
+      if (!current()) return;
+      if (useNative) fallBackToEmbed(node, e);
+      else showError(node, e);
       return;
     }
     if (!current()) return;
@@ -406,6 +409,18 @@ export default function shortsView({ root, query }) {
         showError(node, { message: 'This short is taking too long to start.' });
       }
     }, STALL_MS);
+  }
+
+  /** The Invidious server can't play shorts: use YouTube's player for the rest of the feed. */
+  function fallBackToEmbed(node, err) {
+    if (!useNative || destroyed) return;
+    console.warn('Invidious playback failed, using the YouTube player:', err);
+    toast('The Invidious server couldn’t play this short, so YouTube’s player is used instead.', { timeout: 4000 });
+    useNative = false;
+    releaseSlide();
+    player?.destroy();
+    player = null;
+    startPlayer(node);
   }
 
   function showError(node, err) {

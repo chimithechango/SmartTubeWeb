@@ -169,7 +169,10 @@ async function testSource() {
   try {
     if (getSettings().backend === 'innertube') await innertube.ping();
     const res = await api().search('music', { type: 'video' });
-    toast(res.items.length ? `Connected to ${api().name}. Search works.` : 'Connected, but the test search returned nothing.');
+    if (!res.items.length) return toast('Connected, but the test search returned nothing.');
+    // Search working doesn't mean videos load: many servers turn that off separately.
+    await api().video(res.items.find((v) => v.type === 'video')?.id || 'dQw4w9WgXcQ');
+    toast(`Connected to ${api().name}. Search and videos work.`);
   } catch (e) {
     toast(e.message, { timeout: 6000 });
   }
