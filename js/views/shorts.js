@@ -19,7 +19,7 @@ export default function shortsView({ root, query }) {
   root.classList.add('shorts-view');
   if (!hasBackend()) {
     root.classList.add('shorts-empty');
-    root.appendChild(emptyState({ title: 'No video source yet', text: 'Add a YouTube API key or an Invidious server to watch Shorts.', action: () => go('#/settings/source'), actionLabel: 'Set up a video source', icon: 'shorts' }));
+    root.appendChild(emptyState({ title: 'No video source yet', text: 'Connect a video source in Settings to watch Shorts.', action: () => go('#/settings/source'), actionLabel: 'Set up a video source', icon: 'shorts' }));
     return;
   }
 
@@ -73,7 +73,8 @@ export default function shortsView({ root, query }) {
     try {
       // Skip pages that are all filtered out, but don't loop forever.
       for (let tries = 0; tries < 3; tries++) {
-        const res = await api().shorts(next);
+        // Continue from the short that was opened, where the source supports it.
+        const res = await api().shorts(next, next ? undefined : startId);
         if (destroyed) return;
         next = res.next;
         if (!next) exhausted = true;
@@ -106,12 +107,8 @@ export default function shortsView({ root, query }) {
         </div>
         <div class="short-flash" aria-hidden="true"></div>
         <div class="short-info">
-          <div class="short-channel">
-            <button class="short-av focusable" data-act="channel" aria-label="Open channel ${esc(v.channelTitle)}"><span>${esc((v.channelTitle || '?').replace(/^@/, '')[0] || '?')}</span></button>
-            <button class="short-chname focusable" data-act="channel">@${esc((v.channelTitle || '').replace(/^@/, '').replace(/\s+/g, ''))}</button>
-            ${v.channelId ? `<button class="short-sub focusable" data-act="sub"></button>` : ''}
-          </div>
-          <p class="short-title">${esc(v.title)}</p>
+          <div class="short-channel"></div>
+          <p class="short-title"></p>
         </div>
         <div class="short-progress" aria-hidden="true"><i></i></div>
       </div>
@@ -130,9 +127,25 @@ export default function shortsView({ root, query }) {
       poster.classList.add('wide');
       poster.src = v.poster || v.thumb || `https://i.ytimg.com/vi/${v.id}/hqdefault.jpg`;
     };
-    paintSub(node);
+    paintInfo(node);
     node.addEventListener('click', (e) => onSlideClick(e, node));
     return node;
+  }
+
+  /** Channel row and title; filled in later for shorts that arrive with only an ID. */
+  function paintInfo(node) {
+    const v = node._item;
+    const name = (v.channelTitle || '').replace(/^@/, '');
+    const row = node.querySelector('.short-channel');
+    row.innerHTML = name
+      ? `${v.channelThumb ? `<button class="short-av focusable" data-act="channel" aria-label="Open channel ${esc(name)}"><img alt="" src="${esc(v.channelThumb)}"></button>` : `<button class="short-av focusable" data-act="channel" aria-label="Open channel ${esc(name)}"><span>${esc(name[0])}</span></button>`}
+         <button class="short-chname focusable" data-act="channel">@${esc(name.replace(/\s+/g, ''))}</button>
+         ${v.channelId ? '<button class="short-sub focusable" data-act="sub"></button>' : ''}`
+      : '';
+    node.querySelector('.short-title').textContent = v.title || '';
+    node.setAttribute('aria-label', v.title || 'Short');
+    node.querySelector('.short-frame').setAttribute('aria-label', `Play or pause: ${v.title || 'short'}`);
+    paintSub(node);
   }
 
   function paintSub(node) {
@@ -276,6 +289,10 @@ export default function shortsView({ root, query }) {
     const host = node.querySelector('.short-host');
     playerFor = node;
     node.classList.add('buffering');
+    fillDetails(node);
+    // Get the next short's title and channel ready before it scrolls in.
+    const after = node.nextElementSibling;
+    if (after) setTimeout(() => !destroyed && fillDetails(after), 1500);
     document.title = v.title ? `${v.title} · Shorts · SmartTube Web` : 'Shorts · SmartTube Web';
     const p = useNative
       ? new NativePlayer(host, { quality: ps.quality, captions: ps.captions, captionsLang: ps.captionsLang })
@@ -337,7 +354,6 @@ export default function shortsView({ root, query }) {
     }
     if (!mine()) return;
     paintControls();
-    fillCounts(node);
   }
 
   function showError(node, err) {
@@ -347,17 +363,21 @@ export default function shortsView({ root, query }) {
   }
 
   /** Fill in like/dislike/comment counts for the short on screen. */
-  async function fillCounts(node) {
+  async function fillDetails(node) {
+    if (node._filled) return;
+    node._filled = true;
     const v = node._item;
     const set = (k, n) => {
       const t = node.querySelector(`[data-n="${k}"]`);
       if (t && n != null) t.textContent = fmtCount(n);
     };
-    if (v.likes == null || v.comments == null) {
+    if (v.likes == null || v.comments == null || !v.title || !v.channelId) {
       const d = await api().video(v.id).catch(() => null);
+      if (destroyed) return;
       if (d) {
-        v.likes ??= d.likes;
-        v.comments ??= d.comments;
+        for (const k of ['title', 'channelTitle', 'channelId', 'channelThumb', 'likes', 'comments', 'views', 'published', 'description']) if (v[k] == null || v[k] === '') v[k] = d[k];
+        paintInfo(node);
+        if (playerFor === node && v.title) document.title = `${v.title} · Shorts · SmartTube Web`;
       }
     }
     set('likes', v.likes);
@@ -486,16 +506,6 @@ export default function shortsView({ root, query }) {
   } else if (startId) {
     const h = history.get(startId);
     addItems([{ type: 'video', id: startId, title: h?.title || '', channelTitle: h?.channelTitle || '', channelId: h?.channelId || '', thumb: h?.thumb || `https://i.ytimg.com/vi/${startId}/hqdefault.jpg` }]);
-    api()
-      .video(startId)
-      .then((d) => {
-        const node = slides()[0];
-        if (!node || destroyed) return;
-        Object.assign(node._item, d, { type: 'video' });
-        node.querySelector('.short-title').textContent = d.title;
-        node.setAttribute('aria-label', d.title);
-      })
-      .catch(() => {});
   }
   if (items.length) setActive(0, { focus: true });
   loadMore();

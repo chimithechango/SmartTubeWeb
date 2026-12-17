@@ -86,8 +86,9 @@ export const HOME_SECTIONS = {
 };
 
 const DEFAULTS = {
-  backend: 'youtube', // 'youtube' (Data API v3) or 'invidious'
+  backend: 'innertube', // 'innertube' (own relay, no key), 'youtube' (Data API v3) or 'invidious'
   apiKey: '',
+  proxyUrl: '',
   invidiousInstance: '',
   oauthClientId: '',
   region: 'US',
@@ -172,6 +173,7 @@ export function resetSettings() {
 }
 
 export function hasBackend() {
+  if (settings.backend === 'innertube') return !!settings.proxyUrl;
   return settings.backend === 'invidious' ? !!settings.invidiousInstance : !!settings.apiKey;
 }
 

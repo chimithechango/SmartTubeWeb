@@ -10,7 +10,7 @@ export default function browseView({ root, params }) {
   const meta = BROWSE[kind];
   root.appendChild(pageHeader(meta.title, meta.icon));
   if (!hasBackend()) {
-    root.appendChild(emptyState({ title: 'No video source yet', text: 'Add a YouTube API key or an Invidious server to browse videos.', action: () => go('#/settings/source'), actionLabel: 'Set up a video source', icon: meta.icon }));
+    root.appendChild(emptyState({ title: 'No video source yet', text: 'Connect a video source in Settings to browse videos.', action: () => go('#/settings/source'), actionLabel: 'Set up a video source', icon: meta.icon }));
     return;
   }
   const g = grid({ load: browseLoader(kind), filter: kind !== 'shorts' });

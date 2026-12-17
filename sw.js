@@ -1,10 +1,10 @@
 // Offline app shell. Same-origin files: network first, falling back to cache.
 // Third-party requests (YouTube, SponsorBlock...) are never cached here.
-const CACHE = 'stw-v2';
+const CACHE = 'stw-v3';
 const SHELL = [
   './', 'index.html', 'css/app.css', 'manifest.webmanifest', 'icons/icon.svg',
   'js/main.js', 'js/util.js', 'js/store.js', 'js/nav.js', 'js/router.js', 'js/ui.js', 'js/icons.js', 'js/theme.js',
-  'js/api/index.js', 'js/api/youtube.js', 'js/api/invidious.js', 'js/api/extras.js', 'js/api/cache.js',
+  'js/api/index.js', 'js/api/innertube.js', 'js/api/youtube.js', 'js/api/invidious.js', 'js/api/extras.js', 'js/api/cache.js',
   'js/player/base.js', 'js/player/embed.js', 'js/player/native.js',
   'js/views/home.js', 'js/views/browse.js', 'js/views/subscriptions.js', 'js/views/search.js', 'js/views/channel.js',
   'js/views/playlist.js', 'js/views/library.js', 'js/views/settings.js', 'js/views/watch.js', 'js/views/shorts.js',

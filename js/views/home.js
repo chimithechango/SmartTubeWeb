@@ -98,7 +98,7 @@ export default function homeView({ root }) {
   if (!hasBackend()) {
     const hero = el(`<section class="hero">
       <div class="hero-text"><h1>Welcome to SmartTube Web</h1>
-      <p>Add a free YouTube Data API key, or point the app at an Invidious server, to browse, search and play videos. Your library, history and subscriptions stay on this device.</p>
+      <p>Connect a video source to browse, search and play videos: your own free relay (no API key), a YouTube Data API key, or an Invidious server. Your library, history and subscriptions stay on this device.</p>
       <div class="actions"><button class="btn focusable" data-autofocus>${icon('settings')}<span>Set up a video source</span></button>
       <button class="btn ghost focusable" data-search>${icon('search')}<span>Search</span></button></div></div></section>`);
     hero.querySelector('[data-autofocus]').addEventListener('click', () => go('#/settings/source'));

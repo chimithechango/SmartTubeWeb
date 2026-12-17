@@ -12,6 +12,7 @@ import {
 import { api } from '../api/index.js';
 import { youtube } from '../api/youtube.js';
 import { listInstances } from '../api/invidious.js';
+import { innertube } from '../api/innertube.js';
 import { googleSignIn } from '../api/extras.js';
 import { clearCache } from '../api/cache.js';
 import { applyTheme } from '../theme.js';
@@ -166,10 +167,21 @@ async function importGoogle() {
 
 async function testSource() {
   try {
+    if (getSettings().backend === 'innertube') await innertube.ping();
     const res = await api().search('music', { type: 'video' });
     toast(res.items.length ? `Connected to ${api().name}. Search works.` : 'Connected, but the test search returned nothing.');
   } catch (e) {
     toast(e.message, { timeout: 6000 });
+  }
+}
+
+async function copyRelayCode() {
+  try {
+    const code = await (await fetch('worker/worker.js')).text();
+    await navigator.clipboard.writeText(code);
+    toast('Relay code copied. Paste it into the Worker editor.', { timeout: 4000 });
+  } catch {
+    window.open('worker/worker.js', '_blank', 'noopener');
   }
 }
 
@@ -198,10 +210,16 @@ function render(section, pane) {
   switch (section) {
     case 'source':
       add(
-        note(`SmartTube on Android talks to YouTube’s private TV API. A web page cannot, so this port reads YouTube through one of two public routes. Pick one:`),
-        choice('Source', 'backend', { youtube: 'YouTube Data API (API key)', invidious: 'Invidious server' }, null, () => clearCache()),
+        note(`SmartTube on Android talks to YouTube’s private API. Browsers block a web page from doing that directly, so this port reads YouTube through one of these routes. Pick one:`),
+        choice('Source', 'backend', { innertube: 'Your own relay (no API key)', youtube: 'YouTube Data API (API key)', invidious: 'Invidious server' }, null, () => clearCache()),
       );
-      if (s.backend === 'youtube') {
+      if (s.backend === 'innertube') {
+        add(
+          text('Relay address', 'proxyUrl', { placeholder: 'https://smarttube-relay.you.workers.dev', sub: 'Your Cloudflare Worker. Stored only in this browser.', hint: 'The address Cloudflare shows after you deploy the Worker, ending in .workers.dev', onChange: () => clearCache() }),
+          action('Copy the relay code', 'To paste into a new Cloudflare Worker', copyRelayCode, { ic: 'share' }),
+          note(`<b>Set up a free relay (about 5 minutes):</b> sign in at <a class="focusable" href="https://dash.cloudflare.com/" target="_blank" rel="noopener">dash.cloudflare.com</a> (a free account is enough), open <i>Compute › Workers &amp; Pages › Create › Start with Hello World</i>, name it and <i>Deploy</i>. Then <i>Edit code</i>, replace everything with the relay code (button above), and <i>Deploy</i> again. Paste the Worker’s <i>…workers.dev</i> address here.<br>It reads YouTube the way its own site does: no key, no daily quota. Playback uses YouTube’s embedded player; live chat is not available.`),
+        );
+      } else if (s.backend === 'youtube') {
         add(
           text('API key', 'apiKey', { secret: true, placeholder: 'AIza…', sub: 'Stored only in this browser.', hint: 'Google Cloud Console › APIs & Services › enable “YouTube Data API v3” › Credentials › Create API key. Restrict it to this site’s address.', onChange: () => clearCache() }),
           note(`<b>Get a free key:</b> open <a class="focusable" href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noopener">console.cloud.google.com</a>, create a project, enable <i>YouTube Data API v3</i>, then <i>Credentials › Create credentials › API key</i>. The free quota is 10,000 units a day: about 100 searches, or thousands of page loads, since results are cached.`),

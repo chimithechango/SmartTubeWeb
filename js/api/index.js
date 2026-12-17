@@ -3,10 +3,12 @@
 import { getSettings, blocked, progressOf } from '../store.js';
 import { youtube } from './youtube.js';
 import { invidious } from './invidious.js';
+import { innertube } from './innertube.js';
 import { jsonp } from '../util.js';
 
 export function api() {
-  return getSettings().backend === 'invidious' ? invidious : youtube;
+  const b = getSettings().backend;
+  return b === 'innertube' ? innertube : b === 'invidious' ? invidious : youtube;
 }
 
 /** Hide shorts, watched videos, blocked channels and keyword matches, as set in Settings. */
@@ -34,7 +36,7 @@ export function filterItems(items, { keepShorts = false, keepWatched = false } =
 }
 
 export function isShort(v) {
-  return (v.duration && v.duration <= 60 && !v.isLive) || /#shorts?\b/i.test(v.title || '');
+  return !!v.short || (v.duration && v.duration <= 60 && !v.isLive) || /#shorts?\b/i.test(v.title || '');
 }
 
 export async function suggestions(q) {

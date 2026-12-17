@@ -119,7 +119,7 @@ export default function searchView({ root, query }) {
 
   if (!q) {
     showHistory();
-    if (!hasBackend()) root.appendChild(emptyState({ title: 'Add a video source to search', text: 'Search needs a YouTube API key or an Invidious server.', action: () => go('#/settings/source'), actionLabel: 'Set up a video source', icon: 'search' }));
+    if (!hasBackend()) root.appendChild(emptyState({ title: 'Add a video source to search', text: 'Connect a video source in Settings to search.', action: () => go('#/settings/source'), actionLabel: 'Set up a video source', icon: 'search' }));
     requestAnimationFrame(() => focusEl(input, { instant: true }));
     return;
   }

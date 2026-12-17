@@ -24,8 +24,9 @@ An unofficial browser port of [SmartTube](https://github.com/yuliskov/SmartTube)
 
 ## Video sources
 
-Browsers cannot use YouTube's private TV API the way the Android app does, so the app reads YouTube through one of these (Settings › Video source):
+Browsers cannot call YouTube's private API the way the Android app does, so the app reads YouTube through one of these (Settings › Video source):
 
+- **Your own relay (no API key, recommended)**: a free Cloudflare Worker ([`worker/`](worker/README.md)) that forwards the app's requests to YouTube's internal API, the one youtube.com itself uses. No key, no daily quota, real Shorts feed. Setup takes about 5 minutes in the Cloudflare dashboard; the steps are in [`worker/README.md`](worker/README.md) and in the app. Playback uses YouTube's embedded player.
 - **YouTube Data API v3**: paste a free API key from the Google Cloud Console. Playback uses YouTube's embedded player driven by the app's own controls. The free quota is 10,000 units/day; results are cached to stretch it.
 - **Invidious**: point it at an instance whose API allows cross-site requests (most public ones no longer do, so self-hosting is the reliable option). This also enables the built-in player: no ads, DASH up to 4K/8K, any speed, PiP.
 
@@ -33,6 +34,7 @@ All settings, keys and data stay in the browser's local storage.
 
 ### Known limits of a web port
 - With the embedded player, YouTube may show ads and may ignore the chosen quality; videos whose owners block embedding can't be played (the app offers "Open on YouTube" or the built-in player).
+- YouTube no longer has a Trending page; with the relay, Trending mixes the top videos of YouTube's Music, Gaming, News and Sports channels.
 - No YouTube account actions (likes, comments, subscriptions on YouTube itself). "Like" adds to a local *Liked videos* playlist.
 - Casting and the Android-specific features (codec/HDR switching, app updater, AFR) have no browser equivalent.
 
