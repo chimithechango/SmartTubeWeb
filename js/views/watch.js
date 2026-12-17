@@ -1,7 +1,7 @@
 // The player screen: on-screen controls, seeking, SponsorBlock, chapters, queue/autoplay,
 // suggestions, description, comments, live chat, sleep timer and the rest of SmartTube's player.
 
-import { el, esc, fmtTime, fmtCount, fmtViews, timeAgo, parseChapters, linkify, clamp } from '../util.js';
+import { el, esc, fmtTime, fmtCount, fmtViews, timeAgo, parseChapters, linkify, clamp, isoDate } from '../util.js';
 import { api, filterItems } from '../api/index.js';
 import { sponsorSegments, dislikes } from '../api/extras.js';
 import { row, staticRow, showMenu, showPanel, toast, takeQueue, setQueue, openItem, addToPlaylistMenu, shareItem, openComments, isLikedVideo, toggleLikedVideo } from '../ui.js';
@@ -121,7 +121,7 @@ export default async function watchView({ root, query }) {
   function paintTitle() {
     $('.osd-title h1').textContent = video.title || '';
     const parts = [video.channelTitle, video.views != null ? fmtViews(video.views, video.isLive) : '', video.published ? timeAgo(video.published) : ''];
-    if (queue) parts.push(`${queue.title} · ${queue.index + 1}/${queue.items.length}`);
+    if (queue) parts.push(`${queue.title ? `${queue.title} · ` : ''}${queue.index + 1}/${queue.items.length}`);
     $('.osd-title .sub').textContent = parts.filter(Boolean).join(' · ');
     document.title = video.title ? `${video.title} · SmartTube Web` : 'SmartTube Web';
   }
@@ -434,7 +434,7 @@ export default async function watchView({ root, query }) {
     const body = el(`<div class="desc">
       <h2>${esc(video.title)}</h2>
       <button class="channel-link focusable">${video.channelThumb ? `<img alt="" src="${esc(video.channelThumb)}">` : icon('account')}<span>${esc(video.channelTitle)}</span></button>
-      <p class="sub">${[video.views != null ? fmtViews(video.views, video.isLive) : '', video.published ? new Date(video.published).toLocaleDateString() : '', video.likes != null || votes ? `${fmtCount(votes?.likes ?? video.likes)} likes` : '', votes ? `${fmtCount(votes.dislikes)} dislikes` : ''].filter(Boolean).map(esc).join(' · ')}</p>
+      <p class="sub">${[video.views != null ? fmtViews(video.views, video.isLive) : '', isoDate(video.published) ? new Date(isoDate(video.published)).toLocaleDateString() : '', video.likes != null || votes ? `${fmtCount(votes?.likes ?? video.likes)} likes` : '', votes ? `${fmtCount(votes.dislikes)} dislikes` : ''].filter(Boolean).map(esc).join(' · ')}</p>
       <div class="prose focusable" tabindex="0">${video.description ? linkify(video.description) : '<p>No description.</p>'}</div>
       ${video.tags?.length ? `<p class="tags">${video.tags.slice(0, 20).map((t) => `#${esc(t)}`).join(' ')}</p>` : ''}
     </div>`);

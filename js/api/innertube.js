@@ -3,7 +3,7 @@
 // The responses are YouTube's page data; the mappers below turn its renderers into app items.
 
 import { getSettings } from '../store.js';
-import { pool } from '../util.js';
+import { pool, isoDate } from '../util.js';
 import { cached } from './cache.js';
 import { ApiError } from './youtube.js';
 
@@ -90,7 +90,7 @@ export function parseRelative(s) {
   if (!m) return null;
   const unit = m[2].toLowerCase().replace(/s$/, '');
   const sec = UNIT[unit] ?? UNIT[unit.replace(/s$/, '')];
-  return sec ? new Date(Date.now() - Number(m[1]) * sec * 1000).toISOString() : null;
+  return sec ? isoDate(Date.now() - Number(m[1]) * sec * 1000) : null;
 }
 
 const vthumb = (id) => `https://i.ytimg.com/vi/${id}/mqdefault.jpg`;
@@ -331,7 +331,7 @@ async function watchPage(id) {
       poster: `https://i.ytimg.com/vi/${id}/hqdefault.jpg`,
       views: parseCount(vc.originalViewCount && vc.originalViewCount !== '0' ? vc.originalViewCount : vc.viewCount),
       likes: parseCount(like?.title),
-      published: Number.isFinite(published) ? new Date(published).toISOString() : parseRelative(primary.relativeDateText),
+      published: isoDate(published) || parseRelative(primary.relativeDateText),
       publishedText: txt(primary.relativeDateText) || dateText,
       description: secondary.attributedDescription?.content || '',
       isLive,

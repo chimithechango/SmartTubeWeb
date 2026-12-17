@@ -2,7 +2,7 @@
 // (most self-hosted instances). Also provides direct streams for the built-in player.
 
 import { getSettings } from '../store.js';
-import { pool } from '../util.js';
+import { pool, isoDate } from '../util.js';
 import { cached } from './cache.js';
 import { ApiError } from './youtube.js';
 
@@ -69,7 +69,7 @@ function mapVideo(v) {
     duration: v.lengthSeconds || null,
     views: v.viewCount ?? null,
     likes: v.likeCount ?? null,
-    published: v.published ? new Date(v.published * 1000).toISOString() : null,
+    published: isoDate(v.published),
     publishedText: v.publishedText,
     isLive: !!v.liveNow,
     isUpcoming: !!v.isUpcoming || !!v.premiereTimestamp,
@@ -216,7 +216,7 @@ export const invidious = {
         authorChannelId: c.authorId,
         text: c.content,
         likes: c.likeCount,
-        published: c.published ? new Date(c.published * 1000).toISOString() : null,
+        published: isoDate(c.published),
         replyCount: c.replies?.replyCount || 0,
         replies: [],
       })),

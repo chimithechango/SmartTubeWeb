@@ -72,6 +72,19 @@ export function fmtViews(n, live) {
   return `${fmtCount(n)} ${live ? 'watching' : n == 1 ? 'view' : 'views'}`;
 }
 
+/**
+ * A date from an API (Unix seconds or milliseconds, or text) as an ISO string, or null when it
+ * isn't a real date. Never throws: Safari throws "Invalid Date" for a bad date's toISOString().
+ */
+export function isoDate(v) {
+  if (v == null || v === '') return null;
+  let t = typeof v === 'number' ? v : /^\d+(\.\d+)?$/.test(String(v).trim()) ? Number(v) : Date.parse(v);
+  if (!Number.isFinite(t) || t <= 0) return null;
+  if (t < 1e11) t *= 1000; // seconds
+  const d = new Date(t);
+  return isNaN(d.getTime()) ? null : d.toISOString();
+}
+
 export function timeAgo(date) {
   if (!date) return '';
   const t = typeof date === 'number' ? date : Date.parse(date);
