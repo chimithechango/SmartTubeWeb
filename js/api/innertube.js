@@ -232,6 +232,10 @@ const MAPPERS = {
 // Parts of a page that hold no list items (or other pages' items).
 const SKIP = new Set(['header', 'topbar', 'menu', 'endScreen', 'playerOverlays', 'engagementPanels', 'frameworkUpdates', 'commentRepliesRenderer', 'thumbnailOverlays', 'responseContext']);
 
+// Ads and promotions YouTube can mix into lists and feeds for some viewers and regions.
+const AD_KEY = /^(adSlotRenderer|adSlotViewModel|inFeedAdLayoutRenderer|promotedSparkles\w*|promotedVideoRenderer|compactPromotedVideoRenderer|searchPyvRenderer|bannerPromoRenderer|mastheadAdRenderer|brandVideo\w*Renderer|statementBannerRenderer|adsEngagementPanelContentRenderer|playerLegacyDesktopWatchAdsRenderer)$/;
+const isAdEntry = (o) => /"(adClientParams|isAd|adSlotRenderer|adSlotViewModel|adLayoutMetadata)"/.test(JSON.stringify(o));
+
 /** Collect list items, in page order, and the last "load more" token from any part of a response. */
 function collect(root, ctx = {}) {
   const items = [];
@@ -241,7 +245,7 @@ function collect(root, ctx = {}) {
     if (Array.isArray(o)) return o.forEach(walk);
     if (!o || typeof o !== 'object') return;
     for (const k in o) {
-      if (SKIP.has(k)) continue;
+      if (SKIP.has(k) || AD_KEY.test(k)) continue;
       const v = o[k];
       if (MAPPERS[k]) {
         let it = null;
@@ -439,6 +443,7 @@ export const innertube = {
     const params = next?.startsWith('seq:') ? next.slice(4) : seedSequence(next?.startsWith('seed:') ? next.slice(5) : seed);
     const d = await call('reel/reel_watch_sequence', { sequenceParams: params });
     const items = (d.entries || [])
+      .filter((e) => !isAdEntry(e))
       .map((e) => e.command?.reelWatchEndpoint?.videoId)
       .filter(Boolean)
       .map((id) => ({ type: 'video', id, title: '', channelTitle: '', channelId: '', thumb: vthumb(id), short: true }));
